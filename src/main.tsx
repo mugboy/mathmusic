@@ -25,6 +25,7 @@ import {
 import "./studio.css";
 import { ChordStaff } from "./ChordStaff";
 import { FourierSoundCreator } from "./FourierSoundCreator";
+import { FunctionMelodyMaker } from "./FunctionMelodyMaker";
 import { MidiAudition } from "./MidiAudition";
 import { projectNames, loadProject, saveProject, renameProject, deleteProject } from "./projects";
 
@@ -576,7 +577,7 @@ class Studio extends Component<object, State> {
 							<h2 id="composition-category">MUSIC COMPOSITION</h2>
 							<a
 								href="#editor"
-								aria-current={["#lookup", "#projects", "#fourier"].includes(this.state.page) ? undefined : "page"}
+								aria-current={["#lookup", "#projects", "#fourier", "#function-melody"].includes(this.state.page) ? undefined : "page"}
 							>
 								CHORD PROGRESSION MAKER
 							</a>
@@ -595,6 +596,12 @@ class Studio extends Component<object, State> {
 							>
 								FOURIER TRANSFORM SOUND CREATOR
 							</a>
+							<a
+								href="#function-melody"
+								aria-current={this.state.page === "#function-melody" ? "page" : undefined}
+							>
+								FUNCTION MELODY MAKER
+							</a>
 						</section>
 						<VolumeControl volume={this.state.volume} changeVolume={this.changeVolume} />
 					</nav>
@@ -609,6 +616,8 @@ class Studio extends Component<object, State> {
 					</main>
 				) : this.state.page === "#fourier" ? (
 					<FourierSoundCreator volume={this.state.volume} />
+				) : this.state.page === "#function-melody" ? (
+					<FunctionMelodyMaker volume={this.state.volume} />
 				) : this.state.page === "#lookup" ? (
 					<>
 						<ChordLookup

@@ -1,0 +1,89 @@
+#function-melody input[type="number"] {
+	width: 7rem;
+}
+.function-panel {
+	margin-top: 18px;
+	padding: 18px;
+	background: white;
+	border: 1px solid #ccd5db;
+	border-radius: 8px;
+}
+.function-panel input {
+	width: 100%;
+	padding-inline: 12px;
+	font-family: Consolas, monospace;
+}
+.function-panel p {
+	margin: 8px 0 16px;
+}
+.function-graph {
+	position: relative;
+	height: clamp(110px, 15vw, 160px);
+	margin: 0 0.6rem 0 3.5rem;
+}
+.function-series {
+	display: block;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+}
+.function-grid {
+	stroke: #dce3e8;
+}
+.function-zero {
+	stroke: #81909c;
+}
+.function-line {
+	fill: none;
+	stroke: #256457;
+	stroke-width: 2;
+	vector-effect: non-scaling-stroke;
+}
+.function-event {
+	fill: #193b39;
+	stroke: white;
+	stroke-width: 1;
+}
+.function-playhead {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	border-left: 2px solid #a55222;
+	pointer-events: none;
+}
+.function-ticks,
+.function-y-labels,
+.function-axis {
+	font-size: 0.75rem;
+	color: #495c68;
+	font-variant-numeric: tabular-nums;
+}
+.function-y-labels {
+	position: absolute;
+	right: calc(100% + 0.5rem);
+	top: 6%;
+	bottom: 6%;
+}
+.function-y-labels span {
+	position: absolute;
+	right: 0;
+	transform: translateY(-50%);
+}
+.function-y-labels span:nth-child(2) {
+	top: 50%;
+}
+.function-y-labels span:last-child {
+	top: 100%;
+}
+.function-ticks {
+	position: relative;
+}
+.function-ticks span {
+	position: absolute;
+	transform: translateX(-50%);
+}
+.function-axis {
+	margin-top: 1.25rem;
+	text-align: center;
+	letter-spacing: 0.06em;
+}

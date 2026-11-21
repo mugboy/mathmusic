@@ -113,8 +113,21 @@ function chordName(item: Chord, key: number, mode: number) {
 }
 const numeral = (item: Chord) =>
 	[romans[item.degree], figures[item.position]].filter(Boolean).join(" ");
+export interface PerformanceStep {
+	beats: number;
+	pitches: number[];
+}
+
+/** Convert a progression to the pitches and durations shared by the playback engines. */
+export function chordSteps(items: Chord[], key: number, mode: number, voicing = lookupVoicing) {
+	const steps: PerformanceStep[] = [];
+	for (const item of items)
+		steps.push({ beats: item.beats, pitches: voicing(item, key, mode) });
+	return steps;
+}
+
 /** Generate a mono PCM performance shared by playback and WAV export. */
-function samples(items: Chord[], bpm: number, key: number, mode: number, voicing = lookupVoicing) {
+export function sequenceSamples(items: PerformanceStep[], bpm: number, level = 0.07) {
 	const rate = 22050,
 		beat = 60 / bpm;
 	const length = items.reduce(sumBeats, 0);
@@ -124,7 +137,7 @@ function samples(items: Chord[], bpm: number, key: number, mode: number, voicing
 		const end = start + item.beats;
 		const first = Math.round(start * beat * rate),
 			last = Math.round(end * beat * rate);
-		for (const pitch of voicing(item, key, mode)) {
+		for (const pitch of item.pitches) {
 			const frequency = 440 * 2 ** ((pitch - 69) / 12);
 			// Taper the octave overtone as the fundamental moves into the treble.
 			const overtone = 0.12 / (1 + (frequency / 600) ** 2);
@@ -134,14 +147,17 @@ function samples(items: Chord[], bpm: number, key: number, mode: number, voicing
 				const fade = Math.min(1, t / 0.02, (last - 1 - i) / (rate * 0.08));
 				const envelope = fade * fade * (3 - 2 * fade) * Math.exp(-1.3 * t);
 				data[i] +=
-					0.07 * envelope * (Math.sin(phase) + overtone * Math.sin(2 * phase));
+					level * envelope * (Math.sin(phase) + overtone * Math.sin(2 * phase));
 			}
 		}
 		start = end;
 	}
 	return data;
 }
-function sumBeats(total: number, item: Chord) {
+function samples(items: Chord[], bpm: number, key: number, mode: number, voicing = lookupVoicing) {
+	return sequenceSamples(chordSteps(items, key, mode, voicing), bpm);
+}
+function sumBeats(total: number, item: PerformanceStep) {
 	return total + item.beats;
 }
 const ascii = (str: string) => Array.from(str, charCode);
@@ -160,15 +176,24 @@ function delta(n: number) {
 }
 
 /** Write a single MIDI track with a tempo event and explicit note offs. */
-function midi(items: Chord[], bpm: number, key: number, mode: number) {
+export function sequenceMidi(items: PerformanceStep[], bpm: number) {
 	const track = [0, 255, 81, 3, ...big32(Math.round(60000000 / bpm)).slice(1)];
+	let beat = 0;
+	let previousTick = 0;
 	for (const item of items) {
-		const pitches = lookupVoicing(item, key, mode);
-		for (const pitch of pitches) track.push(0, 144, pitch, 86);
-		for (const [i, pitch] of pitches.entries())
-			track.push(...delta(i === 0 ? item.beats * 480 : 0), 128, pitch, 0);
+		const start = Math.round(beat * 480);
+		beat += item.beats;
+		const end = Math.round(beat * 480);
+		for (const pitch of item.pitches) {
+			track.push(...delta(start - previousTick), 144, pitch, 86);
+			previousTick = start;
+		}
+		for (const pitch of item.pitches) {
+			track.push(...delta(end - previousTick), 128, pitch, 0);
+			previousTick = end;
+		}
 	}
-	track.push(0, 255, 47, 0);
+	track.push(...delta(Math.round(beat * 480) - previousTick), 255, 47, 0);
 	return Uint8Array.from([
 		...ascii("MThd"),
 		0,
@@ -185,6 +210,10 @@ function midi(items: Chord[], bpm: number, key: number, mode: number) {
 		...big32(track.length),
 		...track,
 	]);
+}
+
+function midi(items: Chord[], bpm: number, key: number, mode: number) {
+	return sequenceMidi(chordSteps(items, key, mode), bpm);
 }
 
 /** Wrap the performance in a 16-bit PCM RIFF/WAVE file. */
@@ -213,10 +242,11 @@ function download(
 	bytes: Uint8Array<ArrayBuffer>,
 	extension: string,
 	type: string,
+	name = "progression",
 ) {
 	const link = document.createElement("a");
 	link.href = URL.createObjectURL(new Blob([bytes], { type }));
-	link.download = "progression." + extension;
+	link.download = name + "." + extension;
 	link.click();
 	setTimeout(URL.revokeObjectURL.bind(URL, link.href), 10000);
 }

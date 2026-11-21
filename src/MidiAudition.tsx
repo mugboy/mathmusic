@@ -1,8 +1,10 @@
 import { Component, type ChangeEvent } from "react";
-import { lookupVoicing, type Chord } from "./music";
+import { chordSteps, type Chord, type PerformanceStep } from "./music";
 
 interface Props {
 	item?: Chord;
+	steps?: PerformanceStep[];
+	bpm?: number;
 	onTransport?: (playing: boolean, index: number) => void;
 	keyIndex: number;
 	mode: number;
@@ -45,7 +47,8 @@ export class MidiAudition extends Component<Props, State> {
 	/** Release sounding notes when the user changes the chord or volume. */
 	componentDidUpdate(previous: Props) {
 		if (
-			previous.item !== this.props.item ||
+			previous.item !== this.props.item || previous.steps !== this.props.steps ||
+			previous.bpm !== this.props.bpm ||
 			previous.mode !== this.props.mode ||
 			previous.keyIndex !== this.props.keyIndex
 		)
@@ -123,11 +126,17 @@ export class MidiAudition extends Component<Props, State> {
 	};
 
 	play = () => {
-		if (this.props.item) this.playSequence([this.props.item], 100, false);
+		if (this.props.steps) this.playSteps(this.props.steps, this.props.bpm ?? 100, false);
+		else if (this.props.item) this.playSequence([this.props.item], 100, false);
 	};
 
 	/** Start a sequence using the editor tempo and an absolute clock for chord boundaries. */
 	playSequence(items: Chord[], bpm: number, mark: boolean) {
+		this.playSteps(chordSteps(items, this.props.keyIndex, this.props.mode), bpm, mark);
+	}
+
+	/** Start a timed sequence, including silent steps between function triggers. */
+	playSteps(items: PerformanceStep[], bpm: number, mark: boolean) {
 		this.stop();
 		const output = this.access?.outputs.get(this.state.selected);
 		if (!output || !items.length) return;
@@ -135,9 +144,8 @@ export class MidiAudition extends Component<Props, State> {
 	}
 
 	/** Release the previous chord before sounding the next, including repeated pitches. */
-	playStep(output: MIDIOutput, items: Chord[], bpm: number, mark: boolean, index: number, start: number) {
+	playStep(output: MIDIOutput, items: PerformanceStep[], bpm: number, mark: boolean, index: number, start: number) {
 		try {
-			const { keyIndex, mode } = this.props;
 			if (index === items.length) {
 				this.stop();
 				return;
@@ -145,7 +153,7 @@ export class MidiAudition extends Component<Props, State> {
 			const item = items[index];
 			if (this.active)
 				for (const pitch of this.active.notes) output.send([0x80, pitch, 0]);
-			const notes = lookupVoicing(item, keyIndex, mode);
+			const notes = item.pitches;
 			const end = start + item.beats * 60000 / bpm;
 			this.active = { output, notes };
 			if (index === 0) output.send([0xb0, 7, this.level()]);
@@ -173,8 +181,8 @@ export class MidiAudition extends Component<Props, State> {
 						{this.state.outputs.map(outputOption)}
 					</select>
 				</label>
-				{this.props.item && <button
-					disabled={!this.state.selected}
+				{(this.props.item || this.props.steps) && <button
+					disabled={!this.state.selected || this.props.steps?.length === 0}
 					onClick={this.state.playing ? this.stop : this.play}
 				>
 					{this.state.playing ? "STOP" : "PLAY"}
