@@ -1,4 +1,4 @@
-import type { Chord } from "./music";
+import { supportsAeolian, type Chord } from "./music";
 
 export interface Project {
 	items: Chord[];
@@ -41,6 +41,7 @@ export function deleteProject(name: string) {
 	localStorage.removeItem(prefix + name);
 }
 
+/** Check chord fields while allowing saves created before the Aeolian setting. */
 function validChord(item: Chord) {
 	return (
 		item &&
@@ -50,7 +51,10 @@ function validChord(item: Chord) {
 		Number.isInteger(item.position) &&
 		item.position >= 0 &&
 		item.position < 7 &&
-		[1, 2, 3, 4, 6, 8].includes(item.beats)
+		[1, 2, 3, 4, 6, 8].includes(item.beats) &&
+		(item.aeolian === undefined ||
+			item.aeolian === false ||
+			(item.aeolian === true && supportsAeolian(item.degree)))
 	);
 }
 

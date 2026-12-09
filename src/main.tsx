@@ -15,6 +15,7 @@ import {
 	chordNotes,
 	chordScore,
 	lookupVoicing,
+	supportsAeolian,
 	numeral,
 	samples,
 	midi,
@@ -444,7 +445,12 @@ class Studio extends Component<object, State> {
 		}
 		const { items, selected } = this.state;
 		const next = items.slice();
-		next[selected] = { ...next[selected], [name]: Number(value) };
+		const item = {
+			...next[selected],
+			[name]: name === "aeolian" ? value === "aeolian" : Number(value),
+		};
+		if (!supportsAeolian(item.degree)) delete item.aeolian;
+		next[selected] = item;
 		this.setState({ items: next });
 	};
 
@@ -554,13 +560,12 @@ class Studio extends Component<object, State> {
 			</button>
 		);
 	};
-	degreeOption = (roman: string, index: number) =>
-		option(
-			roman +
-				" · " +
-				chordName(chord(index), this.state.keyIndex, this.state.mode),
-			index,
-		);
+	/** Label each degree with the triad the editor would use after selecting it. */
+	degreeOption = (roman: string, index: number) => {
+		const { items, selected, keyIndex, mode } = this.state;
+		const item = { ...chord(index), aeolian: items[selected]?.aeolian };
+		return option(roman + " · " + chordName(item, keyIndex, mode), index);
+	};
 
 	/** Present the progression editor, audition controls and downloads. */
 	render() {
@@ -706,6 +711,19 @@ class Studio extends Component<object, State> {
 										{romans.map(this.degreeOption)}
 									</select>
 								</label>
+								{supportsAeolian(item.degree) && (
+									<label>
+										CHORD SCALE
+										<select
+											name="aeolian"
+											value={item.aeolian ? "aeolian" : "default"}
+											onChange={this.change}
+										>
+											<option value="default">DEFAULT</option>
+											<option value="aeolian">AEOLIAN</option>
+										</select>
+									</label>
+								)}
 								<label>
 									POSITION
 									<select

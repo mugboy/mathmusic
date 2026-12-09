@@ -2,6 +2,7 @@ export interface Chord {
 	degree: number;
 	position: number;
 	beats: number;
+	aeolian?: boolean;
 }
 const roots = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
 const romans = ["I", "II", "III", "IV", "V", "VI", "VII"];
@@ -17,14 +18,19 @@ const chord = (degree: number, position = 0) => ({
 });
 const harmonicMinor = [0, 2, 3, 5, 7, 8, 11];
 
-/** Use the raised leading tone when building or spelling V in a minor key. */
-function chordScale(degree: number, mode: number) {
-	return mode === 1 && degree === 4 ? harmonicMinor : modes[mode];
+export function supportsAeolian(degree: number) {
+	return degree === 4 || degree === 6;
+}
+
+/** Use natural minor for Aeolian chords and the raised leading tone for default minor-key V. */
+function chordScale(item: Chord, mode: number) {
+	if (item.aeolian && supportsAeolian(item.degree)) return modes[1];
+	return mode === 1 && item.degree === 4 ? harmonicMinor : modes[mode];
 }
 
 /** Build a triad or seventh and rotate it into the selected inversion. */
 function notes(item: Chord, key: number, mode: number) {
-	const scale = chordScale(item.degree, mode);
+	const scale = chordScale(item, mode);
 	const result = [];
 	const seventh = item.position >= 3;
 	for (let i = 0; i < (seventh ? 4 : 3); i++) {
@@ -61,7 +67,7 @@ export function lookupVoicing(item: Chord, key: number, mode: number) {
 /** Spell the lookup voicing in bass-first order using letters from the selected scale. */
 export function chordNotes(item: Chord, key: number, mode: number) {
 	const names: string[] = [];
-	const scale = chordScale(item.degree, mode);
+	const scale = chordScale(item, mode);
 	for (const pitch of lookupVoicing(item, key, mode)) {
 		const degree = scale.indexOf((pitch - key) % 12);
 		names.push(rootName(degree, pitch, key));
