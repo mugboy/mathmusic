@@ -169,8 +169,8 @@ export function generateFunctionMelody(melody: string, trigger: string, beats: n
 	const times = crossingBeats(parseExpression(trigger), beats);
 	const notes: MelodyNote[] = [];
 	for (const [i, beat] of times.entries()) {
-		const pitch = rootMidi + Math.floor(2 * pitchAt(beat));
-		if (!Number.isFinite(pitch) || pitch < 0 || pitch > 127) continue;
+		const pitch = rootMidi + Math.floor(pitchAt(beat)) / 2;
+		if (!Number.isFinite(pitch) || pitch < 0 || pitch >= 128) continue;
 		const duration = Math.min(0.5, (times[i + 1] ?? beats) - beat);
 		notes.push({ beat, duration, pitch });
 	}

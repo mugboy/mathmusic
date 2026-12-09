@@ -15,10 +15,12 @@ import {
 	chordNotes,
 	chordScore,
 	lookupVoicing,
+	chordSteps,
+	progressionPerformance,
 	supportsAeolian,
 	numeral,
-	samples,
-	midi,
+	sequenceSamples,
+	sequenceMidi,
 	wave,
 	download,
 	type Chord,
@@ -192,6 +194,7 @@ class ChordLookup extends Component<LookupProps, { item: Chord; keyIndex: number
 
 class Studio extends Component<object, State> {
 	midiPlayer = createRef<MidiAudition>();
+	private prepared?: { items: Chord[]; key: number; mode: number; performance: ReturnType<typeof progressionPerformance> };
 	updateMidiTransport = (playing: boolean, playhead: number) => this.setState({playing, playhead});
 	selectEngine = (event: ChangeEvent<HTMLSelectElement>) => {
 		this.stop();
@@ -361,7 +364,18 @@ class Studio extends Component<object, State> {
 		}
 	};
 
-	/** Play the same synthesized samples used by WAV export. */
+	/** Reuse the current progression's voicing for display, playback and export. */
+	performance() {
+		const { items, keyIndex, mode } = this.state;
+		const cached = this.prepared;
+		if (cached?.items === items && cached.key === keyIndex && cached.mode === mode)
+			return cached.performance;
+		const performance = progressionPerformance(items, keyIndex, mode);
+		this.prepared = { items, key: keyIndex, mode, performance };
+		return performance;
+	}
+
+	/** Play the same voiced steps used by both file exports. */
 	async listen(
 		items: Chord[],
 		keyIndex = this.state.keyIndex,
@@ -370,15 +384,17 @@ class Studio extends Component<object, State> {
 		voicing?: typeof lookupVoicing,
 	) {
 		this.stop();
+		const isProgression = items === this.state.items;
+		const steps = isProgression ? this.performance().steps : chordSteps(items, keyIndex, mode, voicing);
 		if (this.midiPlayer.current) {
-			this.midiPlayer.current.playSequence(items, bpm, items === this.state.items);
+			this.midiPlayer.current.playSteps(steps, bpm, isProgression);
 			return;
 		}
 		const request = this.revision;
 		this.audio ??= new AudioContext();
 		await this.audio.resume();
 		if (request !== this.revision) return;
-		const pcm = samples(items, bpm, keyIndex, mode, voicing);
+		const pcm = sequenceSamples(steps, bpm);
 		const buffer = this.audio.createBuffer(1, pcm.length, 22050);
 		buffer.copyToChannel(pcm, 0);
 		const source = this.audio.createBufferSource();
@@ -406,7 +422,7 @@ class Studio extends Component<object, State> {
 		this.source = source;
 		this.startedAt = this.audio.currentTime;
 		source.start(this.startedAt);
-		if (items === this.state.items) {
+		if (isProgression) {
 			let beats = 0;
 			this.boundaries = [];
 			for (const item of items) {
@@ -492,13 +508,13 @@ class Studio extends Component<object, State> {
 					return;
 				case "wav":
 					download(
-						wave(samples(items, bpm, keyIndex, mode)),
+						wave(sequenceSamples(this.performance().steps, bpm)),
 						"wav",
 						"audio/wav",
 					);
 					return;
 				case "midi":
-					download(midi(items, bpm, keyIndex, mode), "mid", "audio/midi");
+					download(sequenceMidi(this.performance().steps, bpm), "mid", "audio/midi");
 					return;
 				case "suggest": {
 					const options = choices[items[selected].degree];
@@ -636,7 +652,11 @@ class Studio extends Component<object, State> {
 				) : (
 					<main id="editor" onClick={this.action}>
 						<h1>CHORD PROGRESSION MAKER</h1>
-						<p color="red">WARNING: THIS TOOL DOES NOT APPLY ANY MUSIC NOTE PLACEMENT RULES E.G. CONTRARY MOTION.</p>
+						{this.performance().exceptions.length > 0 && (
+							<p role="status">
+								VOICE-LEADING EXCEPTIONS INTO CHORDS {this.performance().exceptions.join(", ")}.
+							</p>
+						)}
 						<section className="controls">
 							<label>
 								KEY

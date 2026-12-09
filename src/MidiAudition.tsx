@@ -1,5 +1,8 @@
 import { Component, type ChangeEvent } from "react";
-import { chordSteps, type Chord, type PerformanceStep } from "./music";
+import {
+	chordSteps, hasQuarterTones, midiNote, quarterToneChannel, quarterToneSetup, resetQuarterToneBend,
+	type Chord, type PerformanceStep,
+} from "./music";
 
 interface Props {
 	item?: Chord;
@@ -35,7 +38,7 @@ export class MidiAudition extends Component<Props, State> {
 		playing: false,
 	};
 	private access?: MIDIAccess;
-	private active?: { output: MIDIOutput; notes: number[] };
+	private active?: { output: MIDIOutput; notes: number[]; microtonal: boolean };
 	private timer?: number;
 	private mounted = false;
 
@@ -54,7 +57,7 @@ export class MidiAudition extends Component<Props, State> {
 		)
 			this.stop();
 		else if (this.active && previous.volume !== this.props.volume)
-			this.active.output.send([0xb0, 7, this.level()]);
+			this.applyVolume(this.active.output, this.active.microtonal);
 	}
 
 	componentWillUnmount() {
@@ -65,6 +68,11 @@ export class MidiAudition extends Component<Props, State> {
 
 	level() {
 		return Math.round((this.props.volume * 127) / 100);
+	}
+
+	applyVolume(output: MIDIOutput, microtonal: boolean) {
+		output.send([0xb0, 7, this.level()]);
+		if (microtonal) output.send([0xb0 | quarterToneChannel, 7, this.level()]);
 	}
 
 	/** Request ordinary MIDI access, including software synth ports where supported. */
@@ -120,31 +128,28 @@ export class MidiAudition extends Component<Props, State> {
 		this.active = undefined;
 		if (active && this.mounted) this.props.onTransport?.(false, -1);
 		if (active?.output.state === "connected") {
-			for (const pitch of active.notes) active.output.send([0x80, pitch, 0]);
+			for (const pitch of active.notes) active.output.send(midiNote(pitch, false));
+			if (active.microtonal) active.output.send(resetQuarterToneBend);
 		}
 		if (this.mounted && this.state.playing) this.setState({ playing: false });
 	};
 
 	play = () => {
 		if (this.props.steps) this.playSteps(this.props.steps, this.props.bpm ?? 100, false);
-		else if (this.props.item) this.playSequence([this.props.item], 100, false);
+		else if (this.props.item)
+			this.playSteps(chordSteps([this.props.item], this.props.keyIndex, this.props.mode), 100, false);
 	};
-
-	/** Start a sequence using the editor tempo and an absolute clock for chord boundaries. */
-	playSequence(items: Chord[], bpm: number, mark: boolean) {
-		this.playSteps(chordSteps(items, this.props.keyIndex, this.props.mode), bpm, mark);
-	}
 
 	/** Start a timed sequence, including silent steps between function triggers. */
 	playSteps(items: PerformanceStep[], bpm: number, mark: boolean) {
 		this.stop();
 		const output = this.access?.outputs.get(this.state.selected);
 		if (!output || !items.length) return;
-		this.playStep(output, items, bpm, mark, 0, performance.now());
+		this.playStep(output, items, bpm, mark, 0, performance.now(), hasQuarterTones(items));
 	}
 
 	/** Release the previous chord before sounding the next, including repeated pitches. */
-	playStep(output: MIDIOutput, items: PerformanceStep[], bpm: number, mark: boolean, index: number, start: number) {
+	playStep(output: MIDIOutput, items: PerformanceStep[], bpm: number, mark: boolean, index: number, start: number, microtonal: boolean) {
 		try {
 			if (index === items.length) {
 				this.stop();
@@ -152,13 +157,18 @@ export class MidiAudition extends Component<Props, State> {
 			}
 			const item = items[index];
 			if (this.active)
-				for (const pitch of this.active.notes) output.send([0x80, pitch, 0]);
+				for (const pitch of this.active.notes) output.send(midiNote(pitch, false));
 			const notes = item.pitches;
 			const end = start + item.beats * 60000 / bpm;
-			this.active = { output, notes };
-			if (index === 0) output.send([0xb0, 7, this.level()]);
-			for (const pitch of notes) output.send([0x90, pitch, 86]);
-			this.timer = window.setTimeout(this.playStep.bind(this, output, items, bpm, mark, index + 1, end), Math.max(0, end - performance.now()));
+			this.active = { output, notes, microtonal };
+			if (index === 0) {
+				this.applyVolume(output, microtonal);
+				if (microtonal) {
+					for (const message of quarterToneSetup) output.send(message);
+				}
+			}
+			for (const pitch of notes) output.send(midiNote(pitch, true));
+			this.timer = window.setTimeout(this.playStep.bind(this, output, items, bpm, mark, index + 1, end, microtonal), Math.max(0, end - performance.now()));
 			this.props.onTransport?.(true, mark ? index : -1);
 			this.setState({ playing: true, message: "" });
 		} catch {

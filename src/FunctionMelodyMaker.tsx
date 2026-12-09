@@ -120,7 +120,9 @@ class FunctionGraph extends PureComponent<GraphProps> {
 	dot = (note: MelodyNote) => {
 		const { plot, beats, trigger } = this.props;
 		const value = trigger ? 0 : plot.equation(note.beat);
-		const pitch = roots[note.pitch % 12] + (Math.floor(note.pitch / 12) - 1);
+		const semitone = Math.floor(note.pitch);
+		const pitch = roots[semitone % 12] + (Math.floor(semitone / 12) - 1)
+			+ (note.pitch === semitone ? "" : " +50¢");
 		return (
 			<circle key={note.beat} className="function-event" cx={`${100 * note.beat / beats}%`}
 				cy={`${vertical(value, plot.extent)}%`} r={3.5}>
@@ -192,7 +194,7 @@ export class FunctionMelodyMaker extends Component<{ volume: number }, State> {
 						aria-invalid={!!error} aria-describedby={`${name}-help`} />
 				</label>
 				<p id={`${name}-help`}>
-					{name === "melody" ? "Use x for time in beats. At each trigger, floor(2 × y) gives the pitch offset in semitones from the root." : "A note starts when the trigger crosses zero in either direction."}
+					{name === "melody" ? "Use x for time in beats. At each trigger, floor(y) gives the pitch offset in quarter-tones from the root. Two quarter-tones make one semitone." : "A note starts when the trigger crosses zero in either direction."}
 				</p>
 				{error && (
 					<p role="status">{error}</p>

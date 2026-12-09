@@ -1,3 +1,5 @@
+import { voiceProgression, type Harmony } from "./satb";
+
 export interface Chord {
 	degree: number;
 	position: number;
@@ -132,6 +134,33 @@ export function chordSteps(items: Chord[], key: number, mode: number, voicing = 
 	return steps;
 }
 
+/** Share one SATB performance between the progression editor and its exports. */
+export function progressionPerformance(items: Chord[], key: number, mode: number) {
+	const harmonies: Harmony[] = [];
+	for (const item of items) {
+		const rootPosition = { ...item, position: item.position >= 3 ? 3 : 0 };
+		const reference = lookupVoicing(item, key, mode);
+		harmonies.push({
+			tones: notes(rootPosition, key, mode).map(pitchClass),
+			bass: reference[0] % 12,
+			reference,
+			leadingTone: (key + 11) % 12,
+			tonic: key,
+		});
+	}
+	const { pitches, exceptions } = voiceProgression(harmonies);
+	const steps = items.map(progressionStep.bind(null, pitches));
+	return { steps, exceptions };
+}
+
+function pitchClass(pitch: number) {
+	return pitch % 12;
+}
+
+function progressionStep(pitches: number[][], item: Chord, index: number): PerformanceStep {
+	return { beats: item.beats, pitches: pitches[index] };
+}
+
 /** Generate a mono PCM performance shared by playback and WAV export. */
 export function sequenceSamples(items: PerformanceStep[], bpm: number, level = 0.07) {
 	const rate = 22050,
@@ -160,9 +189,6 @@ export function sequenceSamples(items: PerformanceStep[], bpm: number, level = 0
 	}
 	return data;
 }
-function samples(items: Chord[], bpm: number, key: number, mode: number, voicing = lookupVoicing) {
-	return sequenceSamples(chordSteps(items, key, mode, voicing), bpm);
-}
 function sumBeats(total: number, item: PerformanceStep) {
 	return total + item.beats;
 }
@@ -181,9 +207,45 @@ function delta(n: number) {
 	return out;
 }
 
-/** Write a single MIDI track with a tempo event and explicit note offs. */
+export const quarterToneChannel = 1;
+export const resetQuarterToneBend = [0xe0 | quarterToneChannel, 0, 64];
+const quarterToneControl = 0xb0 | quarterToneChannel;
+
+/** Set channel 2 to a two-semitone bend range and raise it by 50 cents. */
+export const quarterToneSetup = [
+	[quarterToneControl, 101, 0],
+	[quarterToneControl, 100, 0],
+	[quarterToneControl, 6, 2],
+	[quarterToneControl, 38, 0],
+	[quarterToneControl, 101, 127],
+	[quarterToneControl, 100, 127],
+	[0xe0 | quarterToneChannel, 0, 80],
+];
+
+export function hasQuarterTones(items: PerformanceStep[]) {
+	return items.some(stepHasQuarterTones);
+}
+
+function stepHasQuarterTones(item: PerformanceStep) {
+	return item.pitches.some(isQuarterTone);
+}
+
+function isQuarterTone(pitch: number) {
+	return !Number.isInteger(pitch);
+}
+
+export function midiNote(pitch: number, on: boolean) {
+	const channel = isQuarterTone(pitch) ? quarterToneChannel : 0;
+	return [(on ? 0x90 : 0x80) | channel, Math.floor(pitch), on ? 86 : 0];
+}
+
+/** Write a single MIDI track with tempo, pitch bend and explicit note offs. */
 export function sequenceMidi(items: PerformanceStep[], bpm: number) {
 	const track = [0, 255, 81, 3, ...big32(Math.round(60000000 / bpm)).slice(1)];
+	const microtonal = hasQuarterTones(items);
+	if (microtonal) {
+		for (const message of quarterToneSetup) track.push(0, ...message);
+	}
 	let beat = 0;
 	let previousTick = 0;
 	for (const item of items) {
@@ -191,13 +253,17 @@ export function sequenceMidi(items: PerformanceStep[], bpm: number) {
 		beat += item.beats;
 		const end = Math.round(beat * 480);
 		for (const pitch of item.pitches) {
-			track.push(...delta(start - previousTick), 144, pitch, 86);
+			track.push(...delta(start - previousTick), ...midiNote(pitch, true));
 			previousTick = start;
 		}
 		for (const pitch of item.pitches) {
-			track.push(...delta(end - previousTick), 128, pitch, 0);
+			track.push(...delta(end - previousTick), ...midiNote(pitch, false));
 			previousTick = end;
 		}
+	}
+	if (microtonal) {
+		track.push(...delta(Math.round(beat * 480) - previousTick), ...resetQuarterToneBend);
+		previousTick = Math.round(beat * 480);
 	}
 	track.push(...delta(Math.round(beat * 480) - previousTick), 255, 47, 0);
 	return Uint8Array.from([
@@ -216,10 +282,6 @@ export function sequenceMidi(items: PerformanceStep[], bpm: number) {
 		...big32(track.length),
 		...track,
 	]);
-}
-
-function midi(items: Chord[], bpm: number, key: number, mode: number) {
-	return sequenceMidi(chordSteps(items, key, mode), bpm);
 }
 
 /** Wrap the performance in a 16-bit PCM RIFF/WAVE file. */
@@ -264,8 +326,6 @@ export {
 	chord,
 	chordName,
 	numeral,
-	samples,
-	midi,
 	wave,
 	download,
 };
