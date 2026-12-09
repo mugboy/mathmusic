@@ -636,6 +636,7 @@ class Studio extends Component<object, State> {
 				) : (
 					<main id="editor" onClick={this.action}>
 						<h1>CHORD PROGRESSION MAKER</h1>
+						<p color="red">WARNING: THIS TOOL DOES NOT APPLY ANY MUSIC NOTE PLACEMENT RULES E.G. CONTRARY MOTION.</p>
 						<section className="controls">
 							<label>
 								KEY
