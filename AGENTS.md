@@ -19,3 +19,4 @@
 - Use the inversion figures ROOT, 6, 6 4, 7, 6 5, 4 3, and 2.
 - Keep Saved Projects as the first standalone navbar link. Group tools under Music Composition or Math Music Experiments.
 - Keep composition tools simple and useful for exporting ideas to other music software. See [the handover](HANDOVER.md) for the musical and playback decisions already implemented.
+- Document each new tool on the DOCS page and keep its instructions current when its controls or behavior change.

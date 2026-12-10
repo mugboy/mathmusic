@@ -29,6 +29,7 @@ import "./studio.css";
 import { ChordStaff } from "./ChordStaff";
 import { FourierSoundCreator } from "./FourierSoundCreator";
 import { FunctionMelodyMaker } from "./FunctionMelodyMaker";
+import { Docs } from "./Docs";
 import { MidiAudition } from "./MidiAudition";
 import { projectNames, loadProject, saveProject, renameProject, deleteProject } from "./projects";
 
@@ -588,6 +589,8 @@ class Studio extends Component<object, State> {
 		const { items, selected, keyIndex, mode, tempo, suggestion, error } =
 			this.state;
 		const item = items[selected];
+		const page = this.state.page;
+		const showingDocs = page === "#docs" || page.startsWith("#docs-");
 		return (
 			<>
 				<aside>
@@ -598,7 +601,7 @@ class Studio extends Component<object, State> {
 							<h2 id="composition-category">MUSIC COMPOSITION</h2>
 							<a
 								href="#editor"
-								aria-current={["#lookup", "#projects", "#fourier", "#function-melody"].includes(this.state.page) ? undefined : "page"}
+								aria-current={showingDocs || ["#lookup", "#projects", "#fourier", "#function-melody"].includes(page) ? undefined : "page"}
 							>
 								CHORD PROGRESSION MAKER
 							</a>
@@ -624,10 +627,13 @@ class Studio extends Component<object, State> {
 								FUNCTION MELODY MAKER
 							</a>
 						</section>
+						<a href="#docs" aria-current={showingDocs ? "page" : undefined}>DOCS</a>
 						<VolumeControl volume={this.state.volume} changeVolume={this.changeVolume} />
 					</nav>
 				</aside>
-				{this.state.page === "#projects" ? (
+				{showingDocs ? (
+					<Docs page={page} />
+				) : this.state.page === "#projects" ? (
 					<main id="projects">
 						<h1>SAVED PROJECTS</h1>
 						{this.state.saves.length ? (
